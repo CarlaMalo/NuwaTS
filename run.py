@@ -19,7 +19,14 @@ if __name__ == '__main__':
     fix_seed = 2023
     random.seed(fix_seed)
     torch.manual_seed(fix_seed)
+    torch.cuda.manual_seed_all(fix_seed)  # if using multi-GPU
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
     np.random.seed(fix_seed)
+    
+    # Create a generator for DataLoader
+    g = torch.Generator()
+    g.manual_seed(fix_seed)
 
     parser = argparse.ArgumentParser(description='NuwaTS')
 

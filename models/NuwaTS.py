@@ -102,9 +102,9 @@ class Model(nn.Module):
                 )
             else:
                 configs.d_model = 768
-                self.gpt2 = GPT2Model.from_pretrained('gpt2/gpt2/', output_attentions=True,
+                self.gpt2 = GPT2Model.from_pretrained('gpt2', output_attentions=True,
                                                       output_hidden_states=True, local_files_only=True)
-                self.tokenizer = GPT2Tokenizer.from_pretrained('gpt2/gpt2/', local_files_only=True)
+                self.tokenizer = GPT2Tokenizer.from_pretrained('gpt2', local_files_only=True)
                 self.gpt2.h = self.gpt2.h[:configs.gpt_layers]
         else:
             self.llama_config = LlamaConfig.from_pretrained(
@@ -202,10 +202,12 @@ class Model(nn.Module):
                     else:
                         param.requires_grad = False
             else:
+                # One-for-all (Algorithm 1)
                 for param in self.gpt2.parameters():
                     param.requires_grad = True
 
         else:
+            # Fine-tuning (Algorithm 2)
             for param in self.gpt2.parameters():
                 param.requires_grad = False
 

@@ -2,10 +2,14 @@ from data_provider.data_loader_imputation import Dataset_ETT_hour, Dataset_ETT_m
     MSLSegLoader, SMAPSegLoader, SMDSegLoader, SWATSegLoader,Dataset_PEMS
 from data_provider.uea import collate_fn
 from torch.utils.data import DataLoader
-from data_provider.data_fusion import load_dataset_dataloader
+from data_provider.data_fusion import load_dataset_dataloader # All-in-one data loader
 from data_provider.data_loader_forecasting import Dataset_ETT_hour as Forecasting_Dataset_ETT_hour
 from data_provider.data_loader_forecasting import Dataset_ETT_minute as Forecasting_Dataset_ETT_minute
 from data_provider.data_loader_forecasting import Dataset_Custom as Forecasting_Dataset_Custom
+import torch
+import numpy as np
+import random
+
 data_dict = {
     'ETTh1': Dataset_ETT_hour,
     'ETTh2': Dataset_ETT_hour,
@@ -26,10 +30,19 @@ data_dict = {
     'custom_forecasting':Forecasting_Dataset_Custom
 }
 
+def seed_worker(worker_id):
+    # Set random seed for each worker
+    worker_seed = torch.initial_seed() % 2**32
+    np.random.seed(worker_seed)
+    random.seed(worker_seed)
 
 def data_provider(args, flag):
     Data = data_dict[args.data]
     timeenc = 0 if args.embed != 'timeF' else 1
+    
+    # Create a generator for reproducible shuffling
+    g = torch.Generator()
+    g.manual_seed(2023)  # Use same seed as in run.py
 
     if flag == 'test':
         shuffle_flag = False
@@ -58,7 +71,9 @@ def data_provider(args, flag):
             batch_size=batch_size,
             shuffle=shuffle_flag,
             num_workers=args.num_workers,
-            drop_last=drop_last)
+            drop_last=drop_last,
+            generator=g if shuffle_flag else None,
+            worker_init_fn=seed_worker if args.num_workers > 0 else None)
         return data_set, data_loader
     elif args.task_name == 'classification':
         drop_last = False
@@ -73,7 +88,9 @@ def data_provider(args, flag):
             shuffle=shuffle_flag,
             num_workers=args.num_workers,
             drop_last=drop_last,
-            collate_fn=lambda x: collate_fn(x, max_len=args.seq_len)
+            collate_fn=lambda x: collate_fn(x, max_len=args.seq_len),
+            generator=g if shuffle_flag else None,
+            worker_init_fn=seed_worker if args.num_workers > 0 else None
         )
         return data_set, data_loader
 
@@ -101,5 +118,7 @@ def data_provider(args, flag):
             batch_size=batch_size,
             shuffle=shuffle_flag,
             num_workers=args.num_workers,
-            drop_last=drop_last)
+            drop_last=drop_last,
+            generator=g if shuffle_flag else None,
+            worker_init_fn=seed_worker if args.num_workers > 0 else None)
         return data_set, data_loader
