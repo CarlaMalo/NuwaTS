@@ -123,7 +123,7 @@ class Exp_Imputation(Exp_Basic):
         print("train steps:", train_steps)
         early_stopping = EarlyStopping(patience=self.args.patience, verbose=True)
         if self.args.prefix_tuningv2 or self.args.prefix_tuning or self.args.continue_tuningv2 or self.args.continue_tuning:
-            Path = 'your pretrained checkpoint'
+            Path = './dataset/checkpoint/GPT2-Oneforall.pth'
             ckpt = torch.load(Path,map_location=self.device)
             self.model.load_state_dict(ckpt,strict=False)
             for i, (name, param) in enumerate(self.model.named_parameters()):
@@ -229,11 +229,20 @@ class Exp_Imputation(Exp_Basic):
 
         return self.model
 
-    def test(self, setting, test=0,mask_rate=0.8):
+    def test(self, *args, **kwargs):
+        # Compatible signature wrapper to avoid overriding base method signature
+        # Expected usage: test(setting, test=0, mask_rate=0.8, return_metrics=False)
+        setting = args[0] if len(args) > 0 else kwargs.get('setting', None)
+        test = kwargs.get('test', args[1] if len(args) > 1 else 0)
+        mask_rate = kwargs.get('mask_rate', 0.8)
+        return_metrics = kwargs.get('return_metrics', False)
+
         test_data, test_loader = self._get_data(flag='test')
         if test:
             print('loading model')
-            self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth')))
+            #self.model.load_state_dict(torch.load(os.path.join('./checkpoints/' + setting, 'checkpoint.pth')))
+            # For all-in-one, we load a pretrained model
+            self.model.load_state_dict(torch.load(os.path.join('./dataset/checkpoint/GPT2-Oneforall.pth'),map_location=self.device),strict=False)
 
         mse_list,mae_list = [],[]
         for mask_rate in range(1,10):
@@ -303,23 +312,112 @@ class Exp_Imputation(Exp_Basic):
 
             mae, mse, rmse, mape, mspe = metric(preds[masks == 0], trues[masks == 0])
             print('mse:{}, mae:{}'.format(mse, mae))
-            f = open("result_imputation.txt", 'a')
-            f.write(setting + "  \n")
-            f.write('mse:{}, mae:{}'.format(mse, mae))
-            f.write('\n')
-            f.write('\n')
-            f.close()
+            if not return_metrics:
+                f = open("result_imputation.txt", 'a')
+                f.write(setting + "  \n")
+                f.write("seed:"  "\n")
+                f.write('mse:{}, mae:{}'.format(mse, mae))
+                f.write('\n')
+                f.write('\n')
+                f.close()
 
-            np.save(folder_path + 'metrics.npy', np.array([mae, mse, rmse, mape, mspe]))
-            np.save(folder_path + 'pred.npy', preds)
-            np.save(folder_path + 'true.npy', trues)
+                np.save(folder_path + 'metrics.npy', np.array([mae, mse, rmse, mape, mspe]))
+                np.save(folder_path + 'pred.npy', preds)
+                np.save(folder_path + 'true.npy', trues)
+
             mse_list.append(mse)
             mae_list.append(mae)
         print("mse list",mse_list)
         print("mae list",mae_list)
-        print('mean mse',sum(mse_list)/len(mse_list))
-        print("mean mae", sum(mae_list)/len(mae_list))
+        mean_mse = float(np.mean(mse_list))
+        std_mse = float(np.std(mse_list))
+        mean_mae = float(np.mean(mae_list))
+        std_mae = float(np.std(mae_list))
+
+        print('mean mse', mean_mse)
+        print('std mse', std_mse)
+        print('mean mae', mean_mae)
+        print('std mae', std_mae)
+
+        if return_metrics:
+            # store metrics on the experiment object instead of returning to
+            # keep the method signature compatible with the base class
+            self._last_test_metrics = {
+                'mse_list': mse_list,
+                'mae_list': mae_list,
+                'mean_mse': mean_mse,
+                'std_mse': std_mse,
+                'mean_mae': mean_mae,
+                'std_mae': std_mae,
+            }
+
         return
+
+    def test_multiple_seeds(self, setting, n_runs=10, base_seed=2023, out_file='result_imputation_multiseed.txt'):
+        """Run test `n_runs` times with different seeds (base_seed..base_seed+n_runs-1),
+        collect per-run mean/std for mse and mae (across mask rates), then compute
+        the mean and std across runs and write a concise summary into `out_file`.
+
+        The function only writes the summary to the text file and returns a dict of
+        aggregated statistics.
+        """
+        import random as _random
+
+        per_run = []
+        for i in range(n_runs):
+            seed = int(base_seed) + int(i)
+            # set seeds for reproducibility
+            _random.seed(seed)
+            np.random.seed(seed)
+            torch.manual_seed(seed)
+            try:
+                torch.cuda.manual_seed_all(seed)
+            except Exception:
+                pass
+
+            print(f"Running test run {i+1}/{n_runs} with seed={seed}")
+            # run test and request metrics to be stored on self
+            self.test(setting, test=1, return_metrics=True)
+            metrics = getattr(self, '_last_test_metrics', None)
+            if metrics is None:
+                raise RuntimeError('test did not populate _last_test_metrics')
+            per_run.append(metrics)
+
+        # Aggregate per-run means/stds
+        mean_mse_runs = np.array([r['mean_mse'] for r in per_run], dtype=float)
+        std_mse_runs = np.array([r['std_mse'] for r in per_run], dtype=float)
+        mean_mae_runs = np.array([r['mean_mae'] for r in per_run], dtype=float)
+        std_mae_runs = np.array([r['std_mae'] for r in per_run], dtype=float)
+
+        summary = {
+            'mean_of_mean_mse': float(mean_mse_runs.mean()),
+            'std_of_mean_mse': float(mean_mse_runs.std()),
+            'mean_of_std_mse': float(std_mse_runs.mean()),
+            'std_of_std_mse': float(std_mse_runs.std()),
+            'mean_of_mean_mae': float(mean_mae_runs.mean()),
+            'std_of_mean_mae': float(mean_mae_runs.std()),
+            'mean_of_std_mae': float(std_mae_runs.mean()),
+            'std_of_std_mae': float(std_mae_runs.std()),
+            'per_run': per_run,
+        }
+
+        # Write concise summary to file
+        with open(out_file, 'w') as fw:
+            fw.write(f"setting: {setting}\n")
+            fw.write(f"n_runs: {n_runs}, base_seed: {base_seed}\n\n")
+            fw.write("MSE (across runs):\n")
+            fw.write(f"  mean of mean_mse: {summary['mean_of_mean_mse']:.6f}\n")
+            fw.write(f"  std of mean_mse: {summary['std_of_mean_mse']:.6f}\n")
+            fw.write(f"  mean of std_mse: {summary['mean_of_std_mse']:.6f}\n")
+            fw.write(f"  std of std_mse: {summary['std_of_std_mse']:.6f}\n\n")
+            fw.write("MAE (across runs):\n")
+            fw.write(f"  mean of mean_mae: {summary['mean_of_mean_mae']:.6f}\n")
+            fw.write(f"  std of mean_mae: {summary['std_of_mean_mae']:.6f}\n")
+            fw.write(f"  mean of std_mae: {summary['mean_of_std_mae']:.6f}\n")
+            fw.write(f"  std of std_mae: {summary['std_of_std_mae']:.6f}\n")
+
+        print(f"Wrote multi-seed summary to {out_file}")
+        return summary
 
     def contrastive_loss(self, batch_x, batch_x_mark,representation):
         B, T, N = batch_x.shape

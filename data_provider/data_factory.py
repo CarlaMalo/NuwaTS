@@ -40,9 +40,14 @@ def data_provider(args, flag):
     Data = data_dict[args.data]
     timeenc = 0 if args.embed != 'timeF' else 1
     
-    # Create a generator for reproducible shuffling
+    # Create a generator for reproducible shuffling. Seed it from the current
+    # global torch initial seed so its behaviour follows torch.manual_seed()
     g = torch.Generator()
-    g.manual_seed(2023)  # Use same seed as in run.py
+    try:
+        g.manual_seed(torch.initial_seed() % (2**32))
+    except Exception:
+        # fallback to a fixed seed if initial_seed is not available
+        g.manual_seed(2023)
 
     if flag == 'test':
         shuffle_flag = False

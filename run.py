@@ -199,9 +199,12 @@ if __name__ == '__main__':
 
         if args.test_all:
             ii = 0
-            data_path = ['ETTh1.csv','ETTh2.csv','ETTm1.csv','ETTm2.csv','electricity.csv','weather.csv','PEMS03.npz','PEMS04.npz','PEMS07.npz','PEMS08.npz']
-            data_type = ['ETTh1','ETTh2','ETTm1','ETTm2','custom','custom','pems','pems','pems','pems']
-            des = ['ETTh1','ETTh2','ETTm1','ETTm2','electricity','weather','pems03','pems04','pems07','pems08']
+            #data_path = ['ETTh1.csv','ETTh2.csv','ETTm1.csv','ETTm2.csv','electricity.csv','weather.csv','PEMS03.npz','PEMS04.npz','PEMS07.npz','PEMS08.npz']
+            #data_type = ['ETTh1','ETTh2','ETTm1','ETTm2','custom','custom','pems','pems','pems','pems']
+            #des = ['ETTh1','ETTh2','ETTm1','ETTm2','electricity','weather','pems03','pems04','pems07','pems08']
+            data_path = ['ETTh1.csv','ETTh2.csv','ETTm1.csv','ETTm2.csv','electricity.csv','weather.csv']
+            data_type = ['ETTh1','ETTh2','ETTm1','ETTm2','custom','custom']
+            des = ['ETTh1','ETTh2','ETTm1','ETTm2','electricity','weather']
             for i in range(0,10):
                 args.data_path = data_path[i]
                 args.data = data_type[i]
@@ -213,7 +216,7 @@ if __name__ == '__main__':
 
                 exp = Exp(args)  # set experiments
                 print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
-                exp.test(setting, test=1)
+                exp.test_multiple_seeds(setting)
             torch.cuda.empty_cache()
         else:
             ii = 0
@@ -225,4 +228,4 @@ if __name__ == '__main__':
 
             exp = Exp(args)  # set experiments
             print('>>>>>>>testing : {}<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<'.format(setting))
-            exp.test(setting, test=1)
+            exp.test_multiple_seeds(setting)
